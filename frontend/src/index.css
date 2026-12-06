@@ -1,0 +1,99 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --aura-bg: #0B0B0D;
+  --aura-sidebar: #101013;
+  --aura-card: #151518;
+  --aura-card-secondary: #1B1B20;
+  --aura-input: #111114;
+  --aura-border: #29292F;
+
+  --aura-orange: #FF8A24;
+  --aura-orange-secondary: #F97316;
+  --aura-orange-hover: #FF9B42;
+
+  --aura-lavender: #B99AFF;
+  --aura-lavender-secondary: #9B7AEA;
+  --aura-lavender-bg: #241D32;
+
+  --aura-text: #F5F5F7;
+  --aura-text-secondary: #A1A1AA;
+  --aura-text-muted: #71717A;
+
+  --aura-success: #4ADE80;
+  --aura-warning: #FACC15;
+  --aura-error: #F87171;
+}
+
+/* Optional appearance theme presets selectable in Settings */
+[data-theme='aura-obsidian'] {
+  --aura-bg: #0B0B0D;
+  --aura-sidebar: #101013;
+  --aura-card: #151518;
+  --aura-card-secondary: #1B1B20;
+  --aura-input: #111114;
+  --aura-border: #29292F;
+}
+
+[data-theme='aura-slate'] {
+  --aura-bg: #0E1015;
+  --aura-sidebar: #12151C;
+  --aura-card: #171B24;
+  --aura-card-secondary: #1E2330;
+  --aura-input: #12151C;
+  --aura-border: #2C3242;
+}
+
+[data-theme='aura-contrast'] {
+  --aura-bg: #050507;
+  --aura-sidebar: #0A0A0D;
+  --aura-card: #121216;
+  --aura-card-secondary: #191920;
+  --aura-input: #0D0D10;
+  --aura-border: #363640;
+}
+
+* {
+  box-sizing: border-box;
+  border-color: var(--aura-border);
+}
+
+html,
+body {
+  background-color: var(--aura-bg);
+  color: var(--aura-text);
+  font-family: 'Inter', system-ui, -apple-system, sans-serif;
+  overflow-x: hidden;
+}
+
+/* Subtle custom scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #29292F;
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #3A3A44;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
