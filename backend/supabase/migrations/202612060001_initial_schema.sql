@@ -38,6 +38,17 @@ create table if not exists public.tasks (
   updated_at timestamptz not null default now()
 );
 
+alter table public.tasks
+  add column if not exists project_id uuid references public.projects(id) on delete cascade,
+  add column if not exists description text not null default '',
+  add column if not exists assigned_to uuid references public.profiles(id) on delete set null,
+  add column if not exists status text not null default 'todo',
+  add column if not exists priority text not null default 'medium',
+  add column if not exists due_date date,
+  add column if not exists created_by uuid references public.profiles(id) on delete restrict,
+  add column if not exists created_at timestamptz not null default now(),
+  add column if not exists updated_at timestamptz not null default now();
+
 create table if not exists public.activity_logs (
   id uuid primary key default gen_random_uuid(),
   project_id uuid not null references public.projects(id) on delete cascade,

@@ -187,6 +187,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             resolvingUid = null;
             setFirebaseIdentity(null);
             setSession(currentSession);
+            setFirebaseRedirectError(
+              error instanceof Error ? error.message : 'Could not restore the Firebase session. Check the AURA API configuration.',
+            );
             setLoading(false);
           });
         return;
