@@ -575,8 +575,7 @@ export const INITIAL_INTEGRATIONS: Integration[] = [
     name: 'GitHub',
     category: 'Engineering',
     description: 'Sync pull requests, branch status, and automated task transitions from commits.',
-    connected: true,
-    lastSync: '4 mins ago',
+    connected: false,
     accent: 'orange',
   },
   {
@@ -584,8 +583,7 @@ export const INITIAL_INTEGRATIONS: Integration[] = [
     name: 'Supabase PostgreSQL',
     category: 'Database',
     description: 'Persist projects, tasks, team permissions, and audit logs to your Postgres instance.',
-    connected: true,
-    lastSync: 'Ready for API adapter',
+    connected: false,
     accent: 'lavender',
   },
   {
@@ -609,8 +607,7 @@ export const INITIAL_INTEGRATIONS: Integration[] = [
     name: 'Notion',
     category: 'Productivity',
     description: 'Publish generated project reports and meeting summaries directly to team docs.',
-    connected: true,
-    lastSync: '1 hour ago',
+    connected: false,
     accent: 'orange',
   },
   {

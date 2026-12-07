@@ -5,7 +5,6 @@ import {
   CheckSquare,
   ChevronDown,
   FolderKanban,
-  LogOut,
   Menu,
   Search,
   Settings,
@@ -13,7 +12,6 @@ import {
   User,
 } from 'lucide-react';
 import { useWorkspace } from '@/context/WorkspaceContext';
-import { useAuth } from '@/context/AuthContext';
 import { Dropdown } from '@/components/ui/Dropdown';
 import { cn } from '@/utils/cn';
 
@@ -23,7 +21,6 @@ interface TopbarProps {
 
 export function Topbar({ onOpenMobileMenu }: TopbarProps) {
   const navigate = useNavigate();
-  const { signOut } = useAuth();
   const {
     projects,
     tasks,
@@ -35,7 +32,6 @@ export function Topbar({ onOpenMobileMenu }: TopbarProps) {
     markAllNotificationsRead,
     openTaskDetail,
     sendAssistantMessage,
-    addToast,
   } = useWorkspace();
 
   const [searchFocused, setSearchFocused] = useState(false);
@@ -320,21 +316,6 @@ export function Topbar({ onOpenMobileMenu }: TopbarProps) {
               label: 'Account Settings',
               icon: <Settings className="h-4 w-4" />,
               onClick: () => navigate('/settings'),
-            },
-            {
-              label: 'Sign Out',
-              icon: <LogOut className="h-4 w-4" />,
-              danger: true,
-              dividerAbove: true,
-              onClick: () => {
-                void signOut().catch((error: unknown) =>
-                  addToast({
-                    title: 'Sign out failed',
-                    description: error instanceof Error ? error.message : 'Please try again.',
-                    variant: 'error',
-                  })
-                );
-              },
             },
           ]}
         />
