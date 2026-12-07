@@ -63,7 +63,7 @@ export function IntegrationsPage() {
           onClick={() =>
             addToast({
               title: 'Integration health checked',
-              description: 'All connected adapters responded cleanly.',
+              description: 'Local demo integration states are available.',
               variant: 'success',
             })
           }
@@ -81,7 +81,7 @@ export function IntegrationsPage() {
           <div>
             <h2 className="text-sm font-semibold text-aura-text">GitHub repository activity</h2>
             <p className="mt-1 text-xs text-aura-text-secondary">
-              Connect a public repository to view its latest commits and ask AURA about repository activity.
+              Select a repository to view sample commit activity. GitHub API access is disabled in this demo.
             </p>
           </div>
         </div>
@@ -126,15 +126,15 @@ export function IntegrationsPage() {
           </p>
         ) : (
           <p id="github-repository-help" className="mt-2 text-xs text-aura-text-muted">
-            Public repositories work without a GitHub token. Private repository access can be enabled on the backend.
+            Repository selection and commit entries are simulated locally. No GitHub API or backend connection is made.
           </p>
         )}
 
         {githubRepositoryUrl && (
           <p className="mt-3 text-xs text-aura-text-secondary" role="status" aria-live="polite">
             {githubCommits.length > 0
-              ? `Showing ${githubCommits.length} latest commits for ${githubRepositoryUrl.replace('https://github.com/', '')}.`
-              : `Selected repository: ${githubRepositoryUrl.replace('https://github.com/', '')}. Use Repository to fetch activity.`}
+              ? `Showing ${githubCommits.length} sample commits for ${githubRepositoryUrl.replace('https://github.com/', '')}.`
+              : `Selected demo repository: ${githubRepositoryUrl.replace('https://github.com/', '')}. Sample activity is shown below.`}
           </p>
         )}
 
