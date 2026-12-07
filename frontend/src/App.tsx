@@ -37,7 +37,7 @@ function AuthenticatedApp() {
     <WorkspaceProvider>
       {isPrototypeMode && (
         <div role="status" className="bg-aura-orange px-3 py-1.5 text-center text-xs font-medium text-black">
-          Local prototype mode — authentication is bypassed for development only.
+          DEMO MODE — LOCAL DATA · Backend and authentication are disconnected.
         </div>
       )}
       <Routes>
