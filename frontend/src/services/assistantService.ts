@@ -108,6 +108,9 @@ function buildLocalReply(payload: AssistantContextPayload, workspace: LocalAssis
     const title = createMatch[1].trim().replace(/[.!?]+$/, '');
     if (title) {
       const targetProject = project ?? workspace.projects[0];
+      if (!targetProject) {
+        return { content: 'There is no project in the local demo workspace yet. Create a project first, then try again.', taskChanges: [] };
+      }
       const task: Task = {
         id: `task-local-${Date.now()}`,
         title,
