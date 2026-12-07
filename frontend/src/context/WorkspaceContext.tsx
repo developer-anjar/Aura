@@ -14,15 +14,6 @@ import {
   TeamMember,
   ToastMessage,
 } from '@/types';
-import {
-  DEFAULT_SETTINGS,
-  INITIAL_ACTIVITIES,
-  INITIAL_INTEGRATIONS,
-  INITIAL_NOTIFICATIONS,
-  INITIAL_PROJECTS,
-  INITIAL_TASKS,
-  INITIAL_TEAM_MEMBERS,
-} from '@/data/mockData';
 import { generateAssistantReply } from '@/services/assistantService';
 import { buildOperationsReport } from '@/services/reportService';
 import { loadLocalWorkspace, saveLocalWorkspace } from '@/services/localStore';
@@ -488,11 +479,16 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     try {
       rememberGitHubRepository(normalizedUrl);
       setGitHubRepositoryUrl(normalizedUrl);
-      setGithubCommits([]);
+      const sampleCommits: GitHubCommit[] = [
+        { author: 'Anjar Alam', message: 'Build local demo workspace and mock project data', date: '2026-12-07T08:45:00.000Z', url: normalizedUrl },
+        { author: 'Atharv Bhoyar', message: 'Polish AURA dashboard and responsive task views', date: '2026-12-06T15:20:00.000Z', url: normalizedUrl },
+        { author: 'Srushti Ghule', message: 'Add project activity and reporting workflow samples', date: '2026-12-06T11:10:00.000Z', url: normalizedUrl },
+      ];
+      setGithubCommits(sampleCommits);
       setHasLoadedGitHubRepository(true);
       addToast({
         title: 'Repository selected',
-        description: 'GitHub synchronization is disabled. Repository activity shown in this demo is sample data.',
+        description: 'Repository selected. The activity below is sample data for this frontend demo.',
         variant: 'default',
       });
       return [];
