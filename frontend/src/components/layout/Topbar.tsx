@@ -32,7 +32,6 @@ export function Topbar({ onOpenMobileMenu }: TopbarProps) {
     markAllNotificationsRead,
     openTaskDetail,
     sendAssistantMessage,
-    addToast,
   } = useWorkspace();
 
   const [searchFocused, setSearchFocused] = useState(false);
