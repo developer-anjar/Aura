@@ -52,8 +52,7 @@ export function IntegrationsPage() {
             Integrations
           </h1>
           <p className="mt-1 text-sm text-aura-text-secondary">
-            Connect repositories, databases, and team channels for automated AURA
-            workflows.
+            Explore simulated integrations using local sample data. No external services are connected.
           </p>
         </div>
         <Button
