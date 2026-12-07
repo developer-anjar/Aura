@@ -16,23 +16,17 @@ import {
 } from '@/types';
 import {
   DEFAULT_SETTINGS,
+  INITIAL_ACTIVITIES,
   INITIAL_INTEGRATIONS,
   INITIAL_NOTIFICATIONS,
+  INITIAL_PROJECTS,
+  INITIAL_TASKS,
+  INITIAL_TEAM_MEMBERS,
 } from '@/data/mockData';
-import {
-  clearAssistantConversation,
-  generateAssistantReply,
-  loadAssistantConversations,
-} from '@/services/assistantService';
+import { generateAssistantReply } from '@/services/assistantService';
 import { buildOperationsReport } from '@/services/reportService';
+import { loadLocalWorkspace, saveLocalWorkspace } from '@/services/localStore';
 import {
-  loadWorkspace,
-  mapTaskFromApi,
-  type TaskApiRecord,
-} from '@/services/workspaceService';
-import { apiRequest } from '@/services/apiClient';
-import {
-  fetchGitHubCommits,
   getActiveGitHubRepository,
   normalizeGitHubRepositoryUrl,
   rememberGitHubRepository,
@@ -129,6 +123,14 @@ interface WorkspaceContextValue {
 
 const WorkspaceContext = createContext<WorkspaceContextValue | undefined>(undefined);
 
+function recalculateProjectProgress(projects: Project[], tasks: Task[]): Project[] {
+  return projects.map((project) => {
+    const scoped = tasks.filter((task) => task.projectId === project.id);
+    const completed = scoped.filter((task) => task.status === 'completed').length;
+    return { ...project, progress: scoped.length ? Math.round((completed / scoped.length) * 100) : 0 };
+  });
+}
+
 function makeLocalConversation(projectId: string | 'all' = 'all'): Conversation {
   return {
     id: globalThis.crypto.randomUUID(),
@@ -141,16 +143,17 @@ function makeLocalConversation(projectId: string | 'all' = 'all'): Conversation 
 
 export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   const { user } = useAuth();
-  const [projects, setProjects] = useState<Project[]>([]);
-  const [tasks, setTasks] = useState<Task[]>([]);
-  const [teamMembers, setTeamMembers] = useState<TeamMember[]>([]);
-  const [activities, setActivities] = useState<Activity[]>([]);
-  const [conversations, setConversations] = useState<Conversation[]>([]);
-  const [activeConversationId, setActiveConversationId] = useState<string>('');
+  const [initialWorkspace] = useState(() => loadLocalWorkspace());
+  const [projects, setProjects] = useState<Project[]>(initialWorkspace.projects);
+  const [tasks, setTasks] = useState<Task[]>(initialWorkspace.tasks);
+  const [teamMembers, setTeamMembers] = useState<TeamMember[]>(initialWorkspace.teamMembers);
+  const [activities, setActivities] = useState<Activity[]>(initialWorkspace.activities);
+  const [conversations, setConversations] = useState<Conversation[]>(initialWorkspace.conversations);
+  const [activeConversationId, setActiveConversationId] = useState<string>(initialWorkspace.conversations[0]?.id ?? '');
   const [dashboardMessages, setDashboardMessages] = useState<ChatMessage[]>([]);
-  const [integrations, setIntegrations] = useState<Integration[]>(INITIAL_INTEGRATIONS);
-  const [notifications, setNotifications] = useState<NotificationItem[]>(INITIAL_NOTIFICATIONS);
-  const [settings, setSettings] = useState<AppSettings>(DEFAULT_SETTINGS);
+  const [integrations, setIntegrations] = useState<Integration[]>(initialWorkspace.integrations);
+  const [notifications, setNotifications] = useState<NotificationItem[]>(initialWorkspace.notifications);
+  const [settings, setSettings] = useState<AppSettings>(initialWorkspace.settings);
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [isAiThinking, setIsAiThinking] = useState(false);
@@ -191,68 +194,24 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   );
 
   useEffect(() => {
-    if (!user) return;
-    let active = true;
-    const localConversation = makeLocalConversation();
-    setConversations([localConversation]);
-    setActiveConversationId(localConversation.id);
-    setDashboardMessages([]);
-    setConversationHistoryError(null);
-    setIsConversationHistoryLoading(true);
+    setSettings((current) => ({
+      ...current,
+      profile: {
+        ...current.profile,
+        name: String(user?.user_metadata.name ?? user?.email?.split('@')[0] ?? current.profile.name),
+        email: user?.email ?? current.profile.email,
+      },
+    }));
+    setIsConversationHistoryLoading(false);
+  }, [user]);
 
-    void loadWorkspace()
-      .then((workspace) => {
-        if (!active) return;
-        setProjects(workspace.projects);
-        setTasks(workspace.tasks);
-        setTeamMembers(workspace.teamMembers);
-        setActivities([]);
-        setSettings((current) => ({
-          ...current,
-          profile: {
-            ...current.profile,
-            name: String(user.user_metadata.name ?? user.email?.split('@')[0] ?? 'AURA User'),
-            email: user.email ?? '',
-          },
-        }));
-      })
-      .catch((error: unknown) => {
-        if (!active) return;
-        addToast({
-          title: 'Workspace unavailable',
-          description: error instanceof Error ? error.message : 'Could not load workspace data.',
-          variant: 'error',
-        });
-      });
+  useEffect(() => {
+    saveLocalWorkspace({
+      projects, tasks, teamMembers, activities, conversations,
+      integrations, notifications, settings,
+    });
+  }, [projects, tasks, teamMembers, activities, conversations, integrations, notifications, settings]);
 
-    void loadAssistantConversations()
-      .then((loadedConversations) => {
-        if (!active) return;
-        if (loadedConversations.length > 0) {
-          setConversations(loadedConversations);
-          setActiveConversationId(loadedConversations[0].id);
-        }
-      })
-      .catch((error: unknown) => {
-        if (!active) return;
-        const message = error instanceof Error
-          ? error.message
-          : 'Saved conversations could not be loaded.';
-        setConversationHistoryError(message);
-        addToast({
-          title: 'Chat history unavailable',
-          description: message,
-          variant: 'error',
-        });
-      })
-      .finally(() => {
-        if (active) setIsConversationHistoryLoading(false);
-      });
-
-    return () => {
-      active = false;
-    };
-  }, [user, addToast]);
 
   const prependActivity = useCallback((activity: Omit<Activity, 'id' | 'timestamp' | 'relativeTime'>) => {
     const newActivity: Activity = {
@@ -266,105 +225,57 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
 
   const createTask = useCallback(
     async (input: CreateTaskInput): Promise<Task | null> => {
-      try {
-        const response = await apiRequest<{ data: TaskApiRecord }>('/tasks', {
-          method: 'POST',
-          body: {
-            projectId: input.projectId,
-            title: input.title,
-            description: input.description,
-            priority: input.priority,
-            status: input.status === 'in-progress' ? 'in_progress' : input.status,
-            assignedTo: input.assigneeId || null,
-            dueDate: input.dueDate || null,
-          },
-        });
-        const newTask = mapTaskFromApi(response.data);
-        const nextTasks = [newTask, ...tasks];
-        setTasks(nextTasks);
-        setProjects((current) =>
-          current.map((project) => {
-            const scoped = nextTasks.filter((task) => task.projectId === project.id);
-            return {
-              ...project,
-              progress: scoped.length
-                ? Math.round((scoped.filter((task) => task.status === 'completed').length / scoped.length) * 100)
-                : 0,
-            };
-          })
-        );
-        const assignee = teamMembers.find((member) => member.id === newTask.assigneeId);
-        prependActivity({
-          actorName: settings.profile.name.split(' ')[0],
-          actorType: 'member',
-          action: 'created',
-          targetTitle: newTask.title,
-          projectId: newTask.projectId,
-          accent: 'orange',
-        });
-        addToast({
-          title: 'Task created',
-          description: `"${newTask.title}" added${assignee ? ` and assigned to ${assignee.name}` : ''}.`,
-          variant: 'success',
-        });
-        return newTask;
-      } catch (error) {
-        addToast({
-          title: 'Task creation failed',
-          description: error instanceof Error ? error.message : 'Please try again.',
-          variant: 'error',
-        });
-        return null;
-      }
+      const now = new Date().toISOString().slice(0, 10);
+      const newTask: Task = {
+        id: `task-local-${Date.now()}`,
+        title: input.title.trim(),
+        description: input.description.trim(),
+        projectId: input.projectId,
+        assigneeId: input.assigneeId,
+        priority: input.priority,
+        status: input.status,
+        dueDate: input.dueDate,
+        tags: input.tags ?? [],
+        createdAt: now,
+        updatedAt: now,
+      };
+      const nextTasks = [newTask, ...tasks];
+      setTasks(nextTasks);
+      setProjects((current) => recalculateProjectProgress(current, nextTasks));
+      const assignee = teamMembers.find((member) => member.id === newTask.assigneeId);
+      prependActivity({
+        actorName: settings.profile.name.split(' ')[0],
+        actorType: 'member',
+        action: 'created',
+        targetTitle: newTask.title,
+        projectId: newTask.projectId,
+        accent: 'orange',
+      });
+      addToast({
+        title: 'Task created',
+        description: `"${newTask.title}" added${assignee ? ` and assigned to ${assignee.name}` : ''}. Local demo data saved.`,
+        variant: 'success',
+      });
+      return newTask;
     },
     [tasks, teamMembers, settings.profile.name, prependActivity, addToast]
   );
 
   const updateTask = useCallback(
     async (id: string, patch: Partial<Task>): Promise<boolean> => {
-      const requestPatch: Record<string, unknown> = {};
-      if (patch.title !== undefined) requestPatch.title = patch.title;
-      if (patch.description !== undefined) requestPatch.description = patch.description;
-      if (patch.status !== undefined) {
-        requestPatch.status = patch.status === 'in-progress' ? 'in_progress' : patch.status;
-      }
-      if (patch.priority !== undefined) requestPatch.priority = patch.priority;
-      if (patch.assigneeId !== undefined) requestPatch.assignedTo = patch.assigneeId || null;
-      if (patch.dueDate !== undefined) requestPatch.dueDate = patch.dueDate || null;
-      try {
-        const response = await apiRequest<{ data: TaskApiRecord }>(`/tasks/${id}`, {
-          method: 'PATCH',
-          body: requestPatch,
-        });
-        const updatedTask = mapTaskFromApi(response.data);
-        const nextTasks = tasks.map((task) => task.id === id ? updatedTask : task);
-        setTasks(nextTasks);
-        setProjects((current) =>
-          current.map((project) => {
-            const scoped = nextTasks.filter((task) => task.projectId === project.id);
-            return {
-              ...project,
-              progress: scoped.length
-                ? Math.round((scoped.filter((task) => task.status === 'completed').length / scoped.length) * 100)
-                : 0,
-            };
-          })
-        );
-        setSelectedTask((prev) => prev?.id === id ? updatedTask : prev);
-        addToast({
-          title: 'Task updated',
-          description: `"${updatedTask.title}" changes saved.`,
-          variant: 'success',
-        });
-        return true;
-      } catch (error) {
-        addToast({
-          title: 'Task update failed',
-          description: error instanceof Error ? error.message : 'Please try again.',
-          variant: 'error',
-        });
-        return false;
-      }
+      const target = tasks.find((task) => task.id === id);
+      if (!target) return false;
+      const updatedTask = { ...target, ...patch, updatedAt: new Date().toISOString().slice(0, 10) };
+      const nextTasks = tasks.map((task) => task.id === id ? updatedTask : task);
+      setTasks(nextTasks);
+      setProjects((current) => recalculateProjectProgress(current, nextTasks));
+      setSelectedTask((current) => current?.id === id ? updatedTask : current);
+      addToast({
+        title: 'Task updated',
+        description: `"${updatedTask.title}" changes saved locally.`,
+        variant: 'success',
+      });
+      return true;
     },
     [tasks, addToast]
   );
@@ -402,94 +313,51 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
 
   const deleteTask = useCallback(
     async (id: string): Promise<boolean> => {
-      const target = tasks.find((t) => t.id === id);
-      try {
-        await apiRequest(`/tasks/${id}`, { method: 'DELETE', body: { confirm: true } });
-        const nextTasks = tasks.filter((task) => task.id !== id);
-        setTasks(nextTasks);
-        setProjects((current) =>
-          current.map((project) => {
-            const scoped = nextTasks.filter((task) => task.projectId === project.id);
-            return {
-              ...project,
-              progress: scoped.length
-                ? Math.round((scoped.filter((task) => task.status === 'completed').length / scoped.length) * 100)
-                : 0,
-            };
-          })
-        );
-        setSelectedTask((prev) => (prev && prev.id === id ? null : prev));
-        if (target) {
-          addToast({
-            title: 'Task removed',
-            description: `"${target.title}" was deleted.`,
-            variant: 'success',
-          });
-        }
-        return true;
-      } catch (error) {
-        addToast({
-          title: 'Task deletion failed',
-          description: error instanceof Error ? error.message : 'Please try again.',
-          variant: 'error',
-        });
-        return false;
-      }
+      const target = tasks.find((task) => task.id === id);
+      const nextTasks = tasks.filter((task) => task.id !== id);
+      setTasks(nextTasks);
+      setProjects((current) => recalculateProjectProgress(current, nextTasks));
+      setSelectedTask((current) => current?.id === id ? null : current);
+      if (target) addToast({
+        title: 'Task removed',
+        description: `"${target.title}" was deleted from local demo data.`,
+        variant: 'success',
+      });
+      return Boolean(target);
     },
     [tasks, addToast]
   );
 
   const createProject = useCallback(
     async (input: CreateProjectInput): Promise<Project | null> => {
-      try {
-        const response = await apiRequest<{
-          data: { id: string; name: string; description: string; owner_id: string; created_at: string };
-        }>('/projects', {
-          method: 'POST',
-          body: {
-            name: input.name,
-            description: `${input.description}\n\n${input.summary}`.trim(),
-          },
-        });
-        const newProject: Project = {
-          id: response.data.id,
-          name: response.data.name,
-          description: input.description,
-          summary: input.summary,
-          ownerId: response.data.owner_id,
-          memberIds: [response.data.owner_id],
-          progress: 0,
-          status: 'active',
-          dueDate: '',
-          accent: input.accent,
-          tags: input.tags ?? [],
-          createdAt: response.data.created_at.slice(0, 10),
-        };
-        setProjects((prev) => [newProject, ...prev]);
-        prependActivity({
-          actorName: settings.profile.name.split(' ')[0],
-          actorType: 'member',
-          action: 'created project',
-          targetTitle: newProject.name,
-          projectId: newProject.id,
-          accent: newProject.accent,
-        });
-        addToast({
-          title: 'Project created',
-          description: `"${newProject.name}" is now active.`,
-          variant: 'success',
-        });
-        return newProject;
-      } catch (error) {
-        addToast({
-          title: 'Project creation failed',
-          description: error instanceof Error ? error.message : 'Please try again.',
-          variant: 'error',
-        });
-        return null;
-      }
+      const ownerId = teamMembers[0]?.id ?? 'member-anjar';
+      const newProject: Project = {
+        id: `project-local-${Date.now()}`,
+        name: input.name.trim(),
+        description: input.description.trim(),
+        summary: input.summary.trim(),
+        ownerId,
+        memberIds: [ownerId],
+        progress: 0,
+        status: 'active',
+        dueDate: '',
+        accent: input.accent,
+        tags: input.tags ?? [],
+        createdAt: new Date().toISOString().slice(0, 10),
+      };
+      setProjects((current) => [newProject, ...current]);
+      prependActivity({
+        actorName: settings.profile.name.split(' ')[0],
+        actorType: 'member',
+        action: 'created project',
+        targetTitle: newProject.name,
+        projectId: newProject.id,
+        accent: newProject.accent,
+      });
+      addToast({ title: 'Project created', description: `"${newProject.name}" is now in your local workspace.`, variant: 'success' });
+      return newProject;
     },
-    [settings.profile.name, prependActivity, addToast]
+    [teamMembers, settings.profile.name, prependActivity, addToast]
   );
 
   const createConversation = useCallback(
@@ -504,25 +372,13 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
 
   const clearConversation = useCallback(
     async (id: string): Promise<boolean> => {
-      try {
-        await clearAssistantConversation(id);
-        setConversations((prev) =>
-          prev.map((conversation) =>
-            conversation.id === id
-              ? { ...conversation, title: 'New Conversation', updatedAt: getTimeNowLabel(), messages: [] }
-              : conversation
-          )
-        );
-        addToast({ title: 'Conversation cleared' });
-        return true;
-      } catch (error) {
-        addToast({
-          title: 'Could not clear conversation',
-          description: error instanceof Error ? error.message : 'Please try again.',
-          variant: 'error',
-        });
-        return false;
-      }
+      setConversations((prev) => prev.map((conversation) =>
+        conversation.id === id
+          ? { ...conversation, title: 'New Conversation', updatedAt: getTimeNowLabel(), messages: [] }
+          : conversation
+      ));
+      addToast({ title: 'Conversation cleared', description: 'Local chat history was cleared.' });
+      return true;
     },
     [addToast]
   );
@@ -531,7 +387,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     async (prompt: string, projectId: string | 'all'): Promise<boolean> => {
       const trimmed = prompt.trim();
       if (!trimmed) return false;
-      const currentConversation = conversations.find((c) => c.id === activeConversationId);
+      const currentConversation = conversations.find((conversation) => conversation.id === activeConversationId);
       const conversation = currentConversation ?? makeLocalConversation(projectId);
       if (!currentConversation) {
         setConversations((prev) => [conversation, ...prev]);
@@ -544,158 +400,106 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
         timestamp: getTimeNowLabel(),
         projectId: projectId === 'all' ? undefined : projectId,
       };
-
       setIsAiThinking(true);
       try {
-        const result = await generateAssistantReply({
-          prompt: trimmed,
-          projectId,
-          repoUrl: githubRepositoryUrl || undefined,
-          conversationId: conversation.id,
-          messages: conversation.messages.map(({ role, content }) => ({ role, content })),
-        });
-
-        if (result.taskChanges.length > 0) {
-          const nextTasks = [...tasks];
+        const result = await generateAssistantReply(
+          { prompt: trimmed, projectId, conversationId: conversation.id,
+            messages: conversation.messages.map(({ role, content }) => ({ role, content })) },
+          { projects, tasks, teamMembers },
+        );
+        if (result.taskChanges.length) {
+          let nextTasks = [...tasks];
           for (const change of result.taskChanges) {
-            const index = nextTasks.findIndex((task) => task.id === change.task.id);
-            if (index >= 0) nextTasks[index] = change.task;
-            else nextTasks.unshift(change.task);
-            setSelectedTask((selected) =>
-              selected?.id === change.task.id ? change.task : selected
-            );
+            nextTasks = change.operation === 'created'
+              ? [change.task, ...nextTasks]
+              : nextTasks.map((task) => task.id === change.task.id ? change.task : task);
             addToast({
               title: change.operation === 'created' ? 'Task created' : 'Task updated',
-              description: `"${change.task.title}" was saved successfully.`,
+              description: `"${change.task.title}" saved in local demo data.`,
               variant: 'success',
             });
           }
           setTasks(nextTasks);
-          setProjects((currentProjects) =>
-            currentProjects.map((project) => {
-              const projectTasks = nextTasks.filter((task) => task.projectId === project.id);
-              const completed = projectTasks.filter((task) => task.status === 'completed').length;
-              return {
-                ...project,
-                progress: projectTasks.length
-                  ? Math.round((completed / projectTasks.length) * 100)
-                  : 0,
-              };
-            })
-          );
+          setProjects((current) => recalculateProjectProgress(current, nextTasks));
+          setSelectedTask((current) => {
+            const changed = result.taskChanges.find((change) => change.task.id === current?.id);
+            return changed ? changed.task : current;
+          });
         }
-        setConversations((prev) =>
-          prev.map((item) => item.id === conversation.id
-            ? {
-                ...item,
-                title: item.messages.length === 0
-                  ? trimmed.slice(0, 38) + (trimmed.length > 38 ? '...' : '')
-                  : item.title,
-                projectId,
-                updatedAt: getTimeNowLabel(),
-                messages: [...item.messages, userMsg, result.message],
-              }
-            : item
-          )
-        );
-        if (result.historySaved === false) {
-          const warning = result.persistenceWarning ?? 'AURA replied, but the conversation was not saved.';
-          setConversationHistoryError(warning);
-          addToast({ title: 'Chat history not saved', description: warning, variant: 'error' });
-        } else if (result.historySaved === true) {
-          setConversationHistoryError(null);
-        }
+        setConversations((prev) => {
+          const exists = prev.some((item) => item.id === conversation.id);
+          const updated = prev.map((item) => item.id === conversation.id ? {
+            ...item,
+            title: item.messages.length === 0 ? trimmed.slice(0, 38) + (trimmed.length > 38 ? '...' : '') : item.title,
+            projectId,
+            updatedAt: getTimeNowLabel(),
+            messages: [...item.messages, userMsg, result.message],
+          } : item);
+          return exists ? updated : [{ ...conversation, title: trimmed.slice(0, 38), projectId, updatedAt: getTimeNowLabel(), messages: [userMsg, result.message] }, ...updated];
+        });
+        setConversationHistoryError(null);
         return true;
       } catch (error) {
-        addToast({
-          title: 'AURA request failed',
-          description: error instanceof Error ? error.message : 'Please try again.',
-          variant: 'error',
-        });
+        addToast({ title: 'AURA request failed', description: error instanceof Error ? error.message : 'Please try again.', variant: 'error' });
         return false;
       } finally {
         setIsAiThinking(false);
       }
     },
-    [activeConversationId, conversations, tasks, githubRepositoryUrl, addToast]
+    [activeConversationId, conversations, projects, tasks, teamMembers, addToast]
   );
 
   const sendDashboardMessage = useCallback(
     async (prompt: string): Promise<boolean> => {
       const trimmed = prompt.trim();
       if (!trimmed) return false;
-
-      const userMsg: ChatMessage = {
-        id: `dmsg-${Date.now()}-u`,
-        role: 'user',
-        content: trimmed,
-        timestamp: getTimeNowLabel(),
-      };
-
+      const userMsg: ChatMessage = { id: `dmsg-${Date.now()}-u`, role: 'user', content: trimmed, timestamp: getTimeNowLabel() };
       setIsDashboardThinking(true);
       try {
-        const result = await generateAssistantReply({
-          prompt: trimmed,
-          projectId: 'all',
-          repoUrl: githubRepositoryUrl || undefined,
-          messages: dashboardMessages.map(({ role, content }) => ({ role, content })),
-        });
-        if (result.taskChanges.length > 0) {
-          const nextTasks = [...tasks];
+        const result = await generateAssistantReply(
+          { prompt: trimmed, projectId: 'all', messages: dashboardMessages.map(({ role, content }) => ({ role, content })) },
+          { projects, tasks, teamMembers },
+        );
+        if (result.taskChanges.length) {
+          let nextTasks = [...tasks];
           for (const change of result.taskChanges) {
-            const index = nextTasks.findIndex((task) => task.id === change.task.id);
-            if (index >= 0) nextTasks[index] = change.task;
-            else nextTasks.unshift(change.task);
-            addToast({
-              title: change.operation === 'created' ? 'Task created' : 'Task updated',
-              description: `"${change.task.title}" was saved successfully.`,
-              variant: 'success',
-            });
+            nextTasks = change.operation === 'created'
+              ? [change.task, ...nextTasks]
+              : nextTasks.map((task) => task.id === change.task.id ? change.task : task);
           }
           setTasks(nextTasks);
-          setProjects((currentProjects) =>
-            currentProjects.map((project) => {
-              const projectTasks = nextTasks.filter((task) => task.projectId === project.id);
-              const completed = projectTasks.filter((task) => task.status === 'completed').length;
-              return {
-                ...project,
-                progress: projectTasks.length
-                  ? Math.round((completed / projectTasks.length) * 100)
-                  : 0,
-              };
-            })
-          );
+          setProjects((current) => recalculateProjectProgress(current, nextTasks));
         }
         setDashboardMessages((prev) => [...prev, userMsg, result.message]);
         return true;
       } catch (error) {
-        addToast({
-          title: 'AURA request failed',
-          description: error instanceof Error ? error.message : 'Please try again.',
-          variant: 'error',
-        });
+        addToast({ title: 'AURA request failed', description: error instanceof Error ? error.message : 'Please try again.', variant: 'error' });
         return false;
       } finally {
         setIsDashboardThinking(false);
       }
     },
-    [dashboardMessages, tasks, githubRepositoryUrl, addToast]
+    [dashboardMessages, projects, tasks, teamMembers, addToast]
   );
 
   const connectGitHubRepository = useCallback(async (repoUrl: string) => {
     const normalizedUrl = normalizeGitHubRepositoryUrl(repoUrl);
     setIsGitHubLoading(true);
     try {
-      const commits = await fetchGitHubCommits(normalizedUrl);
       rememberGitHubRepository(normalizedUrl);
       setGitHubRepositoryUrl(normalizedUrl);
-      setGitHubCommits(commits);
+      setGithubCommits([]);
       setHasLoadedGitHubRepository(true);
-      return commits;
+      addToast({
+        title: 'Repository selected',
+        description: 'GitHub synchronization is disabled. Repository activity shown in this demo is sample data.',
+        variant: 'default',
+      });
+      return [];
     } finally {
       setIsGitHubLoading(false);
     }
-  }, []);
+  }, [addToast]);
 
   const clearDashboardMessages = useCallback(() => {
     setDashboardMessages([]);
@@ -756,72 +560,22 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   );
 
   const generateReport = useCallback(async (): Promise<Report | null> => {
-    try {
-      const reports = await Promise.all(
-        projects.map(async (project) => {
-          const response = await apiRequest<{
-            data: {
-              stats: {
-                totalTasks: number;
-                completedTasks: number;
-                pendingTasks: number;
-                inProgressTasks: number;
-                overdueTasks: number;
-                completionPercentage: number;
-              };
-            };
-          }>(`/projects/${project.id}/report`);
-          return response.data.stats;
-        })
-      );
-      const stats = reports.reduce(
-        (total, current) => ({
-          totalTasks: total.totalTasks + current.totalTasks,
-          completedTasks: total.completedTasks + current.completedTasks,
-          inProgressTasks: total.inProgressTasks + current.inProgressTasks,
-          overdueTasks: total.overdueTasks + current.overdueTasks,
-        }),
-        { totalTasks: 0, completedTasks: 0, inProgressTasks: 0, overdueTasks: 0 }
-      );
-      const report = buildOperationsReport(projects, tasks, teamMembers);
-      const completionRate = stats.totalTasks
-        ? Math.round((stats.completedTasks / stats.totalTasks) * 100)
-        : 0;
-      const authoritativeReport: Report = {
-        ...report,
-        metrics: {
-          totalProjects: projects.length,
-          totalTasks: stats.totalTasks,
-          completedTasks: stats.completedTasks,
-          completionRate,
-          inProgressTasks: stats.inProgressTasks,
-          overdueTasks: stats.overdueTasks,
-        },
-        summary: `Team completion rate stands at ${completionRate}% (${stats.completedTasks} of ${stats.totalTasks} tasks completed) across ${projects.length} active projects. ${stats.inProgressTasks} tasks are in progress and ${stats.overdueTasks} are overdue.`,
-      };
-      setGeneratedReport(authoritativeReport);
-      setIsReportModalOpen(true);
-      prependActivity({
-        actorName: 'AURA',
-        actorType: 'ai',
-        action: 'generated',
-        targetTitle: 'Operations Report',
-        accent: 'lavender',
-      });
-      addToast({
-        title: 'Report generated',
-        description: 'Compiled project metrics from the backend.',
-        variant: 'success',
-      });
-      return authoritativeReport;
-    } catch (error) {
-      addToast({
-        title: 'Report generation failed',
-        description: error instanceof Error ? error.message : 'Please try again.',
-        variant: 'error',
-      });
-      return null;
-    }
+    const report = buildOperationsReport(projects, tasks, teamMembers);
+    setGeneratedReport(report);
+    setIsReportModalOpen(true);
+    prependActivity({
+      actorName: 'AURA',
+      actorType: 'ai',
+      action: 'generated',
+      targetTitle: 'Operations Report',
+      accent: 'lavender',
+    });
+    addToast({
+      title: 'Report generated',
+      description: 'Compiled project metrics from local demo data.',
+      variant: 'success',
+    });
+    return report;
   }, [projects, tasks, teamMembers, prependActivity, addToast]);
 
   const openCreateTaskModal = useCallback((defaults?: Partial<CreateTaskInput>) => {
