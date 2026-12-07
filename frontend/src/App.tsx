@@ -13,33 +13,13 @@ import { IntegrationsPage } from '@/pages/IntegrationsPage';
 import { SettingsPage } from '@/pages/SettingsPage';
 import { HelpPage } from '@/pages/HelpPage';
 import { AuthProvider, useAuth } from '@/context/AuthContext';
-import { SignInPage } from '@/components/auth/SignInPage';
-import { SignUpPage } from '@/components/auth/SignUpPage';
-import { isPrototypeMode } from '@/services/prototypeMode';
 
 function AuthenticatedApp() {
-  const { user, loading } = useAuth();
-
-  if (!isPrototypeMode && loading) {
-    return <div className="flex min-h-screen items-center justify-center bg-aura-bg text-sm text-aura-text-secondary">Restoring your session...</div>;
-  }
-  if (!isPrototypeMode && !user) {
-    return (
-      <Routes>
-        <Route path="/signup" element={<SignUpPage />} />
-        <Route path="/login" element={<SignInPage />} />
-        <Route path="*" element={<SignInPage />} />
-      </Routes>
-    );
-  }
-
   return (
     <WorkspaceProvider>
-      {isPrototypeMode && (
-        <div role="status" className="bg-aura-orange px-3 py-1.5 text-center text-xs font-medium text-black">
-          DEMO MODE — LOCAL DATA · Backend and authentication are disconnected.
-        </div>
-      )}
+      <div role="status" className="bg-aura-orange px-3 py-1.5 text-center text-xs font-medium text-black">
+        DEMO MODE — LOCAL DATA · Login and backend are disabled.
+      </div>
       <Routes>
         <Route path="/" element={<AppShell />}>
           <Route index element={<DashboardPage />} />
