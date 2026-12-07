@@ -12,7 +12,7 @@ import { ReportsPage } from '@/pages/ReportsPage';
 import { IntegrationsPage } from '@/pages/IntegrationsPage';
 import { SettingsPage } from '@/pages/SettingsPage';
 import { HelpPage } from '@/pages/HelpPage';
-import { AuthProvider, useAuth } from '@/context/AuthContext';
+import { AuthProvider } from '@/context/AuthContext';
 
 function AuthenticatedApp() {
   return (
