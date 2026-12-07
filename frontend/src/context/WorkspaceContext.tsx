@@ -137,7 +137,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   const [initialWorkspace] = useState(() => loadLocalWorkspace());
   const [projects, setProjects] = useState<Project[]>(initialWorkspace.projects);
   const [tasks, setTasks] = useState<Task[]>(initialWorkspace.tasks);
-  const [teamMembers, setTeamMembers] = useState<TeamMember[]>(initialWorkspace.teamMembers);
+  const [teamMembers] = useState<TeamMember[]>(initialWorkspace.teamMembers);
   const [activities, setActivities] = useState<Activity[]>(initialWorkspace.activities);
   const [conversations, setConversations] = useState<Conversation[]>(initialWorkspace.conversations);
   const [activeConversationId, setActiveConversationId] = useState<string>(initialWorkspace.conversations[0]?.id ?? '');
@@ -484,7 +484,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
         { author: 'Atharv Bhoyar', message: 'Polish AURA dashboard and responsive task views', date: '2026-12-06T15:20:00.000Z', url: normalizedUrl },
         { author: 'Srushti Ghule', message: 'Add project activity and reporting workflow samples', date: '2026-12-06T11:10:00.000Z', url: normalizedUrl },
       ];
-      setGithubCommits(sampleCommits);
+      setGitHubCommits(sampleCommits);
       setHasLoadedGitHubRepository(true);
       addToast({
         title: 'Repository selected',
